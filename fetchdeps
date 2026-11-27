@@ -1,0 +1,119 @@
+#!/bin/bash
+
+# Downloads the source packages used by buildmeson and buildmingw.
+#
+#   wineme-deps/ - LFS and BLFS packages (LFS 13.1-systemd)
+#   other-deps/  - GLFS and SLFS packages (GLFS 13.1)
+#
+# The URLs and MD5 sums are the ones given by the books:
+#   https://www.linuxfromscratch.org/lfs/view/13.1-systemd/wget-list-systemd
+#   https://www.linuxfromscratch.org/lfs/view/13.1-systemd/md5sums
+#   https://www.linuxfromscratch.org/glfs/view/13.1/wine/mingw-w64-headers.html
+# GLFS does not publish MD5 sums. The MinGW-w64 sum is the one SourceForge
+# publishes, and the patch sum is that of the file GLFS 13.1 serves.
+#
+# Packages that are already present and correct are kept and reused, and
+# partial downloads are resumed. This script never deletes anything: remove
+# packages yourself once you no longer need them.
+
+MY_PATH="$(realpath "$0")"
+MY_DIR="$(dirname "$MY_PATH")"
+
+# MD5 sum and URL of each package, one per line
+lfs_packages="
+a4c4c2991b4126e227073c2d9445f432  https://www.python.org/ftp/python/3.14.7/Python-3.14.7.tar.xz
+597d7737df1b4ea4e184c193da523050  https://www.linuxfromscratch.org/patches/lfs/13.1/Python-3.14.7-openssl_4-1.patch
+89ebb783230fc8db6c1d2a39644b7085  https://pypi.org/packages/source/f/flit-core/flit_core-4.0.2.tar.gz
+c6809ec56986682ceffe573b8778a1ce  https://files.pythonhosted.org/packages/source/p/packaging/packaging-26.3.tar.gz
+f668e4885de814378b332eceea04a8a0  https://pypi.org/packages/source/w/wheel/wheel-0.48.0.tar.gz
+c6919a4b0862ca30604559e163a6cce9  https://pypi.org/packages/source/s/setuptools/setuptools-84.0.0.tar.gz
+76c00637fde44909cd7d56f8d73f2042  https://github.com/ninja-build/ninja/archive/v1.13.2/ninja-1.13.2.tar.gz
+9f943c267d63016012efcb0f31ecdd7d  https://github.com/mesonbuild/meson/releases/download/1.12.0/meson-1.12.0.tar.gz
+d772acfbd55a81644e9fe7b8189cd2a5  https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz
+19b777fb19ea4982731392481306f0d3  https://ftpmirror.gnu.org/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz
+956dc04e864001a9c22429f761f2c283  https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz
+7c32c39b8b6e3ae85f25156228156061  https://ftpmirror.gnu.org/mpfr/mpfr-4.2.2.tar.xz
+40c5fba305125279ea46041160e81daf  https://ftpmirror.gnu.org/mpc/mpc-1.4.1.tar.xz
+"
+
+glfs_packages="
+8f5ab66ad616fa6f6b1145fb516b3c62  https://sourceforge.net/projects/mingw-w64/files/mingw-w64/mingw-w64-release/mingw-w64-v14.0.0.tar.bz2
+9cc783b9a8340d370dea3df8f7db85d9  https://www.linuxfromscratch.org/glfs/view/13.1/download/mingw-w64/mingw-w64-v14.0.0-upstream_fixes-1.patch
+"
+
+# Files in the package folders that are not downloaded by this script
+own_files="winetricks.patch"
+
+failed=()
+
+# Download a URL into a directory, resuming a partial download if one exists
+download() {
+    local url="$1" dir="$2"
+
+    if command -v wget > /dev/null 2>&1; then
+        wget --continue --directory-prefix="$dir" "$url"
+    else
+        curl --fail --location --continue-at - --output "$dir/${url##*/}" "$url"
+    fi
+}
+
+# Fetch every package of a list into a directory and check its MD5 sum
+fetch() {
+    local dir="$1" list="$2" sum url file
+
+    mkdir -pv "$dir" || exit 1
+
+    while read -r sum url; do
+        [ -n "$url" ] || continue
+        file="$dir/${url##*/}"
+
+        if [ -f "$file" ] && echo "$sum  $file" | md5sum --check --status; then
+            echo "Already downloaded: ${file##*/}"
+            continue
+        fi
+
+        echo "Downloading: $url"
+        if ! download "$url" "$dir"; then
+            echo "Error: Could not download $url"
+            failed+=("$file")
+        elif ! echo "$sum  $file" | md5sum --check --status; then
+            echo "Error: MD5 sum mismatch for $file"
+            failed+=("$file")
+        fi
+    done <<< "$list"
+}
+
+# The build scripts use the first package they find for each name, so other
+# versions left next to the current ones may be picked up instead
+check_extra() {
+    local dir="$1" list="$2" file name
+
+    for file in "$dir"/*; do
+        [ -f "$file" ] || continue
+        name="${file##*/}"
+
+        if [[ $'\n'"$list"$'\n' != *"/$name"$'\n'* && " $own_files " != *" $name "* ]]; then
+            echo "Note: $file is not one of the current packages."
+            echo "      The build scripts may use it instead of the current version; remove it if you no longer need it."
+        fi
+    done
+}
+
+fetch "$MY_DIR"/wineme-deps "$lfs_packages"
+fetch "$MY_DIR"/other-deps "$glfs_packages"
+
+check_extra "$MY_DIR"/wineme-deps "$lfs_packages"
+check_extra "$MY_DIR"/other-deps "$glfs_packages"
+
+if [ "${#failed[@]}" -gt 0 ]; then
+    echo
+    echo "These packages are missing or damaged:"
+    for file in "${failed[@]}"; do
+        echo "    $file"
+    done
+    echo "Files that exist were kept. If a file is damaged, delete it yourself and run this script again."
+    exit 1
+fi
+
+echo
+echo "All packages are downloaded and verified."

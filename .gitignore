@@ -1,2 +1,6 @@
+# Source packages are downloaded by ./fetchdeps and kept out of git
 other-deps/*
 wineme-deps/*
+
+# winetricks.patch is maintained in this repository, not downloaded
+!other-deps/winetricks.patch
