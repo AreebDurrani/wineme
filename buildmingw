@@ -6,12 +6,12 @@ workingdir="$PWD"
 cores=$(nproc)
 
 # Syncing dependencies
-rsync -aPivh other-deps/binutils-with-gold*.tar.xz "$workingdir"
+rsync -aPivh wineme-deps/binutils*.tar.xz "$workingdir"
 rsync -aPivh other-deps/mingw-w64*.tar.bz2 "$workingdir"
-rsync -aPivh other-deps/gcc*.patch "$workingdir"
+rsync -aPivh other-deps/mingw-w64*.patch "$workingdir"
 rsync -aPivh wineme-deps/mpfr*.tar.xz "$workingdir"
 rsync -aPivh wineme-deps/gmp*.tar.xz "$workingdir"
-rsync -aPivh wineme-deps/mpc*.tar.gz "$workingdir"
+rsync -aPivh wineme-deps/mpc*.tar.xz "$workingdir"
 rsync -aPivh wineme-deps/gcc*.tar.xz "$workingdir"
 
 # Helper function to find an archive recursively and extract it
@@ -48,7 +48,7 @@ if [ "$EUID" -ne 0 ]; then
 fi
 
 # Initial setup - Find and extract main tarballs recursively
-find_and_extract "binutils-with-gold-*.tar.*"
+find_and_extract "binutils-[0-9]*.tar.*"
 find_and_extract "gcc-[0-9]*.tar.*"
 find_and_extract "mingw-w64-*.tar.*"
 
@@ -58,6 +58,14 @@ find_and_extract "mingw-w64-*.tar.*"
 (
 # Trailing slash ensures we only target the directory
 cd mingw-w64-*/ || exit 1
+
+# Find the patch recursively and apply it (the same source tree is reused for the CRT later)
+patch_file=$(find "$workingdir" -type f -name "mingw-w64*.patch" | head -n 1)
+if [ -n "$patch_file" ]; then
+    patch -Np1 -i "$patch_file" || exit 1
+else
+    echo "Warning: No MinGW-w64 patch found."
+fi
 
 mkdir build-x86_64-headers
 (
@@ -78,13 +86,13 @@ cd build-i686-headers || exit 1
                                --with-default-msvcrt=msvcrt
 make -j"$cores" install || exit 1
 ) || exit 1
-)
+) || exit 1
 
 # ==========================================
-# Binutils with Gold
+# Binutils
 # ==========================================
 (
-cd binutils-with-gold-*/ || exit 1
+cd binutils-[0-9]*/ || exit 1
 
 mkdir build-x86_64
 (
@@ -97,9 +105,9 @@ cd build-x86_64 || exit 1
              --with-gold=no
 
 make -j"$cores" || exit 1
-make -j"$cores" DESTDIR="$PWD"/DESTDIR install
-rm -v DESTDIR"$realdir"/lib/bfd-plugins/libdep.so
-cp -Rv DESTDIR"$realdir"/* "$realdir"
+make -j"$cores" DESTDIR="$PWD"/DESTDIR install || exit 1
+rm -v DESTDIR"$realdir"/lib/bfd-plugins/libdep.so || exit 1
+cp -Rv DESTDIR"$realdir"/* "$realdir" || exit 1
 rm -rf DESTDIR
 ) || exit 1
 
@@ -114,26 +122,18 @@ cd build-i686 || exit 1
              --with-gold=no
 
 make -j"$cores" || exit 1
-make -j"$cores" DESTDIR="$PWD"/DESTDIR install
-rm -v DESTDIR"$realdir"/lib/bfd-plugins/libdep.so
-cp -Rv DESTDIR"$realdir"/* "$realdir"
+make -j"$cores" DESTDIR="$PWD"/DESTDIR install || exit 1
+rm -v DESTDIR"$realdir"/lib/bfd-plugins/libdep.so || exit 1
+cp -Rv DESTDIR"$realdir"/* "$realdir" || exit 1
 rm -rf DESTDIR
 ) || exit 1
-)
+) || exit 1
 
 # ==========================================
 # Static MinGW-w64-GCC
 # ==========================================
 (
 cd gcc-[0-9]*/ || exit 1
-
-# Find the patch recursively and apply it
-patch_file=$(find "$workingdir" -type f -name "gcc*.patch" | head -n 1)
-if [ -n "$patch_file" ]; then
-    patch -Np1 -i "$patch_file"
-else
-    echo "Warning: No GCC patch found."
-fi
 
 # Only extract dependencies ONCE in the root gcc source tree!
 addgccdeps
@@ -146,12 +146,10 @@ cd build-x86_64-mingw-w64-static || exit 1
              --disable-shared            \
              --disable-multilib          \
              --disable-threads           \
-             --enable-languages=c,c++    \
-             CXXFLAGS="-g -O2 -fno-char8_t" \
-             BOOT_CXXFLAGS="-g -O2 -fno-char8_t"
+             --enable-languages=c,c++
 
 make -j"$cores" all-gcc || exit 1
-make -j"$cores" install-gcc
+make -j"$cores" install-gcc || exit 1
 ) || exit 1
 
 mkdir build-i686-mingw-w64-static
@@ -162,14 +160,12 @@ cd build-i686-mingw-w64-static || exit 1
              --disable-shared            \
              --disable-multilib          \
              --disable-threads           \
-             --enable-languages=c,c++    \
-             CXXFLAGS="-g -O2 -fno-char8_t" \
-             BOOT_CXXFLAGS="-g -O2 -fno-char8_t"
+             --enable-languages=c,c++
 
 make -j"$cores" all-gcc || exit 1
-make -j"$cores" install-gcc
+make -j"$cores" install-gcc || exit 1
 ) || exit 1
-)
+) || exit 1
 
 # ==========================================
 # MinGW-w64 CRT & Winpthreads
@@ -187,7 +183,7 @@ cd build-x86_64 || exit 1
              --with-default-msvcrt=msvcrt
 
 make -j"$cores" || exit 1
-make -j"$cores" install
+make -j"$cores" install || exit 1
 ) || exit 1
 
 mkdir build-x86_64-winpthreads
@@ -200,7 +196,7 @@ cd build-x86_64-winpthreads || exit 1
             --with-default-msvcrt=msvcrt
 
 make -j"$cores" || exit 1
-make -j"$cores" install
+make -j"$cores" install || exit 1
 ) || exit 1
 
 mkdir build-i686
@@ -213,7 +209,7 @@ cd build-i686 || exit 1
              --with-default-msvcrt=msvcrt
 
 make -j"$cores" || exit 1
-make -j"$cores" install
+make -j"$cores" install || exit 1
 ) || exit 1
 
 mkdir build-i686-winpthreads
@@ -226,9 +222,9 @@ cd build-i686-winpthreads || exit 1
             --with-default-msvcrt=msvcrt
 
 make -j"$cores" || exit 1
-make -j"$cores" install
+make -j"$cores" install || exit 1
 ) || exit 1
-)
+) || exit 1
 
 # ==========================================
 # Final Shared MinGW-w64-GCC
@@ -244,16 +240,14 @@ cd build-x86_64-mingw-w64 || exit 1
              --enable-threads=posix      \
              --enable-shared             \
              --disable-multilib          \
-             --enable-languages=c,c++    \
-             CXXFLAGS="-g -O2 -fno-char8_t"  \
-             BOOT_CXXFLAGS="-g -O2 -fno-char8_t"
+             --enable-languages=c,c++
 
 make -j"$cores" || exit 1
-make -j"$cores" install
+make -j"$cores" install || exit 1
 ) || exit 1
 
-ln -sfv x86_64-w64-mingw32-gcc "$realdir"/bin/x86_64-w64-mingw32-cc
-strip "$realdir"/libexec/gcc/x86_64-w64-mingw32/*/{cc1*,collect2,lto*}
+ln -sfv x86_64-w64-mingw32-gcc "$realdir"/bin/x86_64-w64-mingw32-cc || exit 1
+strip "$realdir"/libexec/gcc/x86_64-w64-mingw32/*/{cc1*,collect2,lto*} || exit 1
 
 mkdir build-i686-mingw-w64
 (
@@ -263,32 +257,30 @@ cd build-i686-mingw-w64 || exit 1
              --enable-threads=posix      \
              --enable-shared             \
              --disable-multilib          \
-             --enable-languages=c,c++ \
-             CXXFLAGS="-g -O2 -fno-char8_t"  \
-             BOOT_CXXFLAGS="-g -O2 -fno-char8_t"
+             --enable-languages=c,c++
 
 make -j"$cores" || exit 1
-make -j"$cores" install
+make -j"$cores" install || exit 1
 ) || exit 1
 
-ln -sfv i686-w64-mingw32-gcc "$realdir"/bin/i686-w64-mingw32-cc
-strip "$realdir"/libexec/gcc/i686-w64-mingw32/*/{cc1*,collect2,lto*}
-)
+ln -sfv i686-w64-mingw32-gcc "$realdir"/bin/i686-w64-mingw32-cc || exit 1
+strip "$realdir"/libexec/gcc/i686-w64-mingw32/*/{cc1*,collect2,lto*} || exit 1
+) || exit 1
 
 # ==========================================
 # Tests
 # ==========================================
-echo "int main(){}" >> main.c
+echo "int main(){}" > main.c
 cp -v main.c main.cpp
-gcc main.c
-./a.out
+gcc main.c || exit 1
+./a.out || exit 1
 rm -v a.out
 
-g++ main.cpp
-./a.out
+g++ main.cpp || exit 1
+./a.out || exit 1
 rm -v a.out main.{c,cpp}
 
-cat >> main.c << "EOF"
+cat > main.c << "EOF"
 #include <stdio.h>
 int main(){}
 EOF
@@ -296,12 +288,12 @@ EOF
 cp main.{c,cpp}
 sed -i 's/stdio.h/iostream/g' main.cpp
 
-x86_64-w64-mingw32-gcc main.c
+x86_64-w64-mingw32-gcc main.c || exit 1
 rm -v a.exe
-x86_64-w64-mingw32-g++ main.cpp
+x86_64-w64-mingw32-g++ main.cpp || exit 1
 rm -v a.exe main.{c,cpp}
 
-cat >> main.c << "EOF"
+cat > main.c << "EOF"
 #include <stdio.h>
 int main(){}
 EOF
@@ -309,7 +301,7 @@ EOF
 cp main.{c,cpp}
 sed -i 's/stdio.h/iostream/g' main.cpp
 
-i686-w64-mingw32-gcc main.c
+i686-w64-mingw32-gcc main.c || exit 1
 rm -v a.exe
-i686-w64-mingw32-g++ main.cpp
+i686-w64-mingw32-g++ main.cpp || exit 1
 rm -v a.exe main.{c,cpp}

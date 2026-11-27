@@ -35,54 +35,64 @@ find_and_extract "meson-*.tar.gz"
 
 # Python
 (
+    # Find the OpenSSL 4 compatibility patch recursively (before leaving the top directory)
+    patch_file=$(find "$PWD" -type f -name "Python-*.patch" | head -n 1)
+
     cd Python-*/ || exit 1
-    ./configure --enable-optimizations
-    make -j"$cores"
-    make -j"$cores" install
-)
+
+    if [ -n "$patch_file" ]; then
+        patch -Np1 -i "$patch_file" || exit 1
+    else
+        echo "Warning: No Python patch found."
+    fi
+
+    ./configure --enable-optimizations || exit 1
+    make -j"$cores" || exit 1
+    make -j"$cores" install || exit 1
+) || exit 1
 
 # flit_core
 (
     cd flit_core-*/ || exit 1
-    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD"
-    pip3 install --no-index --find-links dist flit_core
-)
+    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD" || exit 1
+    pip3 install --upgrade --no-index --find-links dist flit_core || exit 1
+) || exit 1
 
 # packaging
 (
     cd packaging-*/ || exit 1
-    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD"
-    pip3 install --no-index --find-links dist packaging
-)
+    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD" || exit 1
+    pip3 install --upgrade --no-index --find-links dist packaging || exit 1
+) || exit 1
 
 # wheel
 (
     cd wheel-*/ || exit 1
-    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD"
-    pip3 install --no-index --find-links dist wheel
-)
+    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD" || exit 1
+    pip3 install --upgrade --no-index --find-links dist wheel || exit 1
+) || exit 1
 
 # setuptools
 (
     cd setuptools-*/ || exit 1
-    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD"
-    pip3 install --no-index --find-links dist setuptools
-)
+    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD" || exit 1
+    pip3 install --upgrade --no-index --find-links dist setuptools || exit 1
+) || exit 1
 
 # ninja
 (
     cd ninja-*/ || exit 1
-    python3 configure.py --bootstrap --verbose
-    install -vm755 ninja /usr/local/bin/
-    install -vDm644 misc/bash-completion /usr/local/share/bash-completion/completions/ninja
-    install -vDm644 misc/zsh-completion  /usr/local/share/zsh/site-functions/_ninja
-)
+    python3 configure.py --bootstrap --verbose || exit 1
+    install -vm755 ninja /usr/local/bin/ || exit 1
+    install -vDm644 misc/bash-completion /usr/local/share/bash-completion/completions/ninja || exit 1
+    install -vDm644 misc/zsh-completion  /usr/local/share/zsh/site-functions/_ninja || exit 1
+) || exit 1
 
 # meson
 (
     cd meson-*/ || exit 1
-    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD"
-    pip3 install --no-index --find-links dist meson
-    install -vDm644 data/shell-completions/bash/meson /usr/local/share/bash-completion/completions/meson
-    install -vDm644 data/shell-completions/zsh/_meson /usr/local/share/zsh/site-functions/_meson
-)
+    pip3 wheel -w dist --no-cache-dir --no-build-isolation --no-deps "$PWD" || exit 1
+    pip3 install --upgrade --no-index --find-links dist meson || exit 1
+    install -vDm644 data/shell-completions/bash/meson /usr/local/share/bash-completion/completions/meson || exit 1
+    install -vDm644 data/shell-completions/zsh/_meson /usr/local/share/zsh/site-functions/_meson || exit 1
+) || exit 1

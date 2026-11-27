@@ -9,13 +9,13 @@ fi
 (
 cd wine || exit 1
 git reset --hard "wine-$1" || exit 1
-)
+) || exit 1
 
 (
 cd wine-staging || exit 1
 git reset --hard "v$1" || exit 1
 python staging/patchinstall.py DESTDIR=../wine -a || exit 1
-)
+) || exit 1
 
 
 (
@@ -26,6 +26,6 @@ mkdir -pv build || exit 1
 cd build || exit 1
 ../configure --enable-archs=i386,x86_64 --without-opencl || exit 1
 make install "-j$(nproc)" || exit 1
-)
-)
+) || exit 1
+) || exit 1
 
